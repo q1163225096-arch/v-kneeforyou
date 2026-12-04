@@ -9,7 +9,7 @@
   // 扫完（例如「幼教」要拉 156 个分片 / 4.2MB）才肯返回，弱网下必然超时。
   // 首屏只取 80 条，剩下的走"加载更多"，分片已有缓存，后续反而更快。
   const SEARCH_FIRST_PAGE = 40;
-const CLIENT_VERSION = "20261204-tutorial-inc-1";
+const CLIENT_VERSION = "20261204-prewarm-1";
   const SITE_SUBTITLE = "网课课程目录搜索";
   // 站点默认标题（initialize 里会根据 bootstrap 数据再确认一次）。
   // 与 serveStatic / Netlify Edge Function 注入的分享标题保持一致。
@@ -1613,40 +1613,46 @@ function stripIndexNoise(value) {
     saveHistoryState(true);
   }
 
+  // worker 消息统一分发：预缓存进度走 prewarm 分支，搜索结果走 pendingFastSearch。
+  function ensureSearchWorker() {
+    if (searchWorker) return searchWorker;
+    searchWorker = new Worker(`./search-worker.js?v=${CLIENT_VERSION}`);
+    searchWorker.onmessage = event => {
+      const result = event.data;
+      if (result && result.kind === "prewarm") { handlePrewarmProgress(result); return; }
+      if (!pendingFastSearch || pendingFastSearch.id !== result.id) return;
+      const pending = pendingFastSearch;
+      if (result.error) {
+        clearTimeout(pending.timer);
+        pendingFastSearch = null;
+        const error = new Error(result.error); error.name = result.errorName || "Error"; pending.reject(error);
+        return;
+      }
+      const payload = { data: result.data.map(expandSearchItem), more: result.more, timedOut: Boolean(result.timedOut) };
+      // 渐进结果：先渲染，等最终结果到达再 resolve。
+      if (result.partial && !result.timedOut) {
+        if (fastSearchPartialHandler) { try { fastSearchPartialHandler(payload); } catch (e) { /* ignore */ } }
+        return;
+      }
+      clearTimeout(pending.timer);
+      pendingFastSearch = null;
+      pending.resolve(payload);
+    };
+    searchWorker.onerror = () => {
+      if (pendingFastSearch) { clearTimeout(pendingFastSearch.timer); pendingFastSearch.reject(new Error("Search worker failed")); }
+      pendingFastSearch = null;
+      searchWorker.terminate();
+      searchWorker = null;
+    };
+    return searchWorker;
+  }
+
   function fastSearch(limit, onPartial) {
     // 快速索引分片是 gzip 的。现代浏览器用 DecompressionStream 解开；
     // 缺它的老浏览器（iOS 16.4 以下 Safari / 旧微信内核）由 search-worker.js
     // 里的 fflate 纯 JS 解压兜底，因此这里不再因缺 DecompressionStream 而拒绝。
     fastSearchPartialHandler = typeof onPartial === "function" ? onPartial : null;
-    if (!searchWorker) {
-      searchWorker = new Worker(`./search-worker.js?v=${CLIENT_VERSION}`);
-      searchWorker.onmessage = event => {
-        const result = event.data;
-        if (!pendingFastSearch || pendingFastSearch.id !== result.id) return;
-        const pending = pendingFastSearch;
-        if (result.error) {
-          clearTimeout(pending.timer);
-          pendingFastSearch = null;
-          const error = new Error(result.error); error.name = result.errorName || "Error"; pending.reject(error);
-          return;
-        }
-        const payload = { data: result.data.map(expandSearchItem), more: result.more, timedOut: Boolean(result.timedOut) };
-        // 渐进结果：先渲染，等最终结果到达再 resolve。
-        if (result.partial && !result.timedOut) {
-          if (fastSearchPartialHandler) { try { fastSearchPartialHandler(payload); } catch (e) { /* ignore */ } }
-          return;
-        }
-        clearTimeout(pending.timer);
-        pendingFastSearch = null;
-        pending.resolve(payload);
-      };
-      searchWorker.onerror = () => {
-        if (pendingFastSearch) { clearTimeout(pendingFastSearch.timer); pendingFastSearch.reject(new Error("Search worker failed")); }
-        pendingFastSearch = null;
-        searchWorker.terminate();
-        searchWorker = null;
-      };
-    }
+    ensureSearchWorker();
     if (pendingFastSearch) { clearTimeout(pendingFastSearch.timer); pendingFastSearch.reject(new DOMException("Superseded", "AbortError")); }
     return new Promise((resolve, reject) => {
       const id = ++searchWorkerRequest;
@@ -2139,6 +2145,75 @@ function stripIndexNoise(value) {
       } else {
         done();
       }
+    });
+  }
+
+  // ---- 一键缓存全部索引 ----
+  // 只在当前浏览器缓存，不影响其他访客（他们走镜像 CDN 自动加速）。
+  let prewarmId = null;
+  const prewarmBtn = document.getElementById("prewarmBtn");
+  const prewarmStopBtn = document.getElementById("prewarmStopBtn");
+  const prewarmStatus = document.getElementById("prewarmStatus");
+  const prewarmFill = document.getElementById("prewarmFill");
+  const prewarmText = document.getElementById("prewarmText");
+
+  function prewarmDone(text, keepStatus) {
+    prewarmId = null;
+    if (prewarmBtn) prewarmBtn.disabled = false;
+    if (keepStatus) {
+      if (prewarmFill) prewarmFill.style.width = "100%";
+      if (prewarmStopBtn) prewarmStopBtn.classList.add("is-hidden");
+      if (prewarmText) prewarmText.textContent = text;
+    } else if (prewarmStatus) {
+      prewarmStatus.classList.add("is-hidden");
+    }
+    showToast(text);
+    refreshCacheHint();
+  }
+
+  function handlePrewarmProgress(result) {
+    if (prewarmId === null || result.id !== prewarmId) return;
+    if (result.phase === "start" || result.phase === "progress") {
+      const total = result.total || 1;
+      const pct = Math.min(100, Math.round((result.done / total) * 100));
+      if (prewarmFill) prewarmFill.style.width = pct + "%";
+      if (prewarmText) {
+        const mb = (result.bytes / 1048576).toFixed(0);
+        const fail = result.failed ? ` · 失败 ${result.failed}` : "";
+        const skip = result.skipped ? ` · 已有 ${result.skipped}` : "";
+        prewarmText.textContent = `已缓存 ${result.done}/${result.total}（${pct}% · ${mb} MB）${skip}${fail}`;
+      }
+      return;
+    }
+    if (result.phase === "done") {
+      prewarmDone(`全部索引已缓存到本机（${(result.bytes / 1048576).toFixed(0)} MB），下次搜索秒出`, true);
+      return;
+    }
+    if (result.phase === "cancelled") { prewarmDone("已停止缓存"); return; }
+    if (result.phase === "error") { prewarmDone(result.error || "缓存失败，请重试", true); }
+  }
+
+  if (prewarmBtn) {
+    prewarmBtn.addEventListener("click", () => {
+      if (prewarmId !== null) return;
+      if (!canUseStaticFiles()) { showToast("当前环境不支持本地缓存"); return; }
+      const w = ensureSearchWorker();
+      prewarmId = ++searchWorkerRequest;
+      prewarmBtn.disabled = true;
+      if (prewarmStatus) prewarmStatus.classList.remove("is-hidden");
+      if (prewarmStopBtn) prewarmStopBtn.classList.remove("is-hidden");
+      if (prewarmFill) prewarmFill.style.width = "0%";
+      if (prewarmText) prewarmText.textContent = "准备中…";
+      const primaryBase = new URL(assetUrl("data/fast-search"), location.href).href;
+      const bases = [primaryBase, ...SEARCH_MIRROR_BASES.map(b => new URL(b, location.href).href)];
+      w.postMessage({ id: prewarmId, prewarm: true, bases, version: FAST_SEARCH_INDEX_VERSION });
+    });
+  }
+  if (prewarmStopBtn) {
+    prewarmStopBtn.addEventListener("click", () => {
+      if (prewarmId === null || !searchWorker) return;
+      searchWorker.postMessage({ prewarmCancel: true });
+      if (prewarmText) prewarmText.textContent = "正在停止…";
     });
   }
 

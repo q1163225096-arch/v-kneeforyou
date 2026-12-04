@@ -249,6 +249,57 @@ button {
   background: #f0f0f0;
 }
 
+.cache-prewarm {
+  border-color: #2b7cff;
+  color: #1a5fd0;
+  font-weight: 600;
+}
+
+.cache-prewarm:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.prewarm-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.prewarm-status.is-hidden {
+  display: none;
+}
+
+.prewarm-track {
+  flex: 1 1 160px;
+  min-width: 120px;
+  height: 8px;
+  border-radius: 4px;
+  background: #e8edf3;
+  overflow: hidden;
+}
+
+.prewarm-fill {
+  width: 0;
+  height: 100%;
+  background: #2b7cff;
+  transition: width 0.2s linear;
+}
+
+.prewarm-text {
+  color: #5b6b7b;
+  font-size: 12px;
+  min-width: 180px;
+}
+
+.cache-prewarm-stop {
+  min-height: 28px;
+  padding: 2px 12px;
+  font-size: 12px;
+}
+
 .cache-hint {
   color: #7a8794;
   font-size: 12px;

@@ -458,15 +458,15 @@ function bumpInFile(file, pairs) {
   fs.writeFileSync(file, s);
 }
 bumpInFile(path.join(root, 'script.js'), [
-  ['const CLIENT_VERSION = "20261125-nosingle-1";', `const CLIENT_VERSION = "${NEW_VERSION}";`],
-  ['const FAST_SEARCH_INDEX_VERSION = "20261125-nosingle-1";', `const FAST_SEARCH_INDEX_VERSION = "${NEW_VERSION}";`],
-  ['const CHILD_INDEX_VERSION = "20261125-tutorial-inc-1";', `const CHILD_INDEX_VERSION = "${NEW_VERSION}";`],
+  ['const CLIENT_VERSION = "20261204-prewarm-1";', `const CLIENT_VERSION = "${NEW_VERSION}";`],
+  ['const FAST_SEARCH_INDEX_VERSION = "20261204-tutorial-inc-1";', `const FAST_SEARCH_INDEX_VERSION = "${NEW_VERSION}";`],
+  ['const CHILD_INDEX_VERSION = "20261204-tutorial-inc-1";', `const CHILD_INDEX_VERSION = "${NEW_VERSION}";`],
 ]);
 bumpInFile(path.join(root, 'index.html'), [
-  ['<script src="./script.js?v=20261125-nosingle-1"></script>', `<script src="./script.js?v=${NEW_VERSION}"></script>`],
+  ['<script src="./script.js?v=20261204-prewarm-1"></script>', `<script src="./script.js?v=${NEW_VERSION}"></script>`],
 ]);
 bumpInFile(path.join(root, 'tools/rebuild-postings.mjs'), [
-  ["const NEW_VERSION = '20261125-nosingle-1';", `const NEW_VERSION = '${NEW_VERSION}';`],
+  ["const NEW_VERSION = '20261204-tutorial-inc-1';", `const NEW_VERSION = '${NEW_VERSION}';`],
 ]);
 console.log('H. 版本号: CLIENT_VERSION / FAST_SEARCH_INDEX_VERSION / CHILD_INDEX_VERSION / index.html?v= / rebuild NEW_VERSION 全部升到', NEW_VERSION);
 

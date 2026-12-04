@@ -296,8 +296,74 @@ async function search(message, job) {
   }
   return result;
 }
+// ---- 一键预缓存 ----
+// 把全部索引分片预先写进浏览器 Cache Storage，之后搜任何词都不用再等网络。
+// 缓存 key 与 json() 完全一致（`<base>/<file><.gz?>?v=<version>`），搜索时
+// disk.match(url) 直接命中；只写持久缓存，不碰内存 LRU（cache）。
+let prewarmController = null;
+async function prewarmAll(message) {
+  const controller = new AbortController();
+  prewarmController = controller;
+  version = message.version || version;
+  bases = (message.bases && message.bases.length) ? message.bases : bases;
+  const jobId = message.id;
+  const compressedOf = f => f !== 'manifest.json' && f !== 'directories.bin';
+  const urlOf = (base, f) => `${base}/${f}${compressedOf(f) ? '.gz' : ''}?v=${version}`;
+  const emit = extra => postMessage(Object.assign({ id: jobId, kind: 'prewarm' }, extra));
+  let done = 0, skipped = 0, failed = 0, bytes = 0, total = 0;
+  try {
+    const disk = await getStore();
+    if (!disk) { emit({ phase: 'error', fatal: true, error: '当前浏览器不支持 Cache Storage' }); return; }
+    if (!metadata) metadata = await json('manifest.json', { controller, inflight: new Map() });
+    const files = [];
+    for (let i = 0; i < (metadata.shardCount || 0); i++) files.push(`p${String(i).padStart(4, '0')}.json`);
+    for (let i = 0; i < (metadata.rowChunks || 0); i++) files.push(`r${String(i).padStart(5, '0')}.json`);
+    files.push('manifest.json', 'directories.bin');
+    total = files.length;
+    const CONC = 24;
+    emit({ phase: 'start', done, total, skipped, failed, bytes });
+    for (let start = 0; start < total; start += CONC) {
+      if (controller.signal.aborted) throw new DOMException('Cancelled', 'AbortError');
+      const batch = files.slice(start, start + CONC);
+      await Promise.all(batch.map(async file => {
+        if (controller.signal.aborted) return;
+        const urls = bases.map(b => urlOf(b, file));
+        let cached = false;
+        for (const url of urls) { try { if (await disk.match(url)) { cached = true; break; } } catch (_) {} }
+        if (cached) { skipped++; done++; return; }
+        for (const url of urls) {
+          try {
+            const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(REQUEST_TIMEOUT)]);
+            const res = await fetch(url, { signal });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const buffer = await res.arrayBuffer();
+            await disk.put(url, new Response(buffer, { headers: { 'content-type': 'application/octet-stream' } }));
+            bytes += buffer.byteLength;
+            done++;
+            return;
+          } catch (err) {
+            if (controller.signal.aborted) throw err;
+            if (err && (err.name === 'QuotaExceededError' || /quota/i.test(err.message || ''))) throw new Error('浏览器缓存空间不足，请清除缓存后重试');
+          }
+        }
+        failed++; done++;
+      }));
+      emit({ phase: 'progress', done, total, skipped, failed, bytes });
+    }
+    emit({ phase: 'done', done, total, skipped, failed, bytes });
+  } catch (err) {
+    const cancelled = err && err.name === 'AbortError';
+    emit(cancelled
+      ? { phase: 'cancelled', done, total, skipped, failed, bytes }
+      : { phase: 'error', fatal: true, error: (err && err.message) || String(err), done, total, skipped, failed, bytes });
+  } finally {
+    if (prewarmController === controller) prewarmController = null;
+  }
+}
 self.onmessage=event=>{
-  if(event.data && event.data.clearCache) { store=null; storeReady=false; cache.clear(); return; }
+  if(event.data && event.data.clearCache) { store=null; storeReady=false; cache.clear(); if(prewarmController) prewarmController.abort(); return; }
+  if(event.data && event.data.prewarm) { prewarmAll(event.data); return; }
+  if(event.data && event.data.prewarmCancel) { if(prewarmController) prewarmController.abort(); return; }
   if(activeJob) activeJob.controller.abort(new DOMException('Superseded','AbortError'));
   latest=event.data.id;
   if(event.data.cancel) return;
