@@ -9,7 +9,7 @@
   // 扫完（例如「幼教」要拉 156 个分片 / 4.2MB）才肯返回，弱网下必然超时。
   // 首屏只取 80 条，剩下的走"加载更多"，分片已有缓存，后续反而更快。
   const SEARCH_FIRST_PAGE = 40;
-const CLIENT_VERSION = "20261204-prewarm-1";
+const CLIENT_VERSION = "20261204-scope-fallback-1";
   const SITE_SUBTITLE = "网课课程目录搜索";
   // 站点默认标题（initialize 里会根据 bootstrap 数据再确认一次）。
   // 与 serveStatic / Netlify Edge Function 注入的分享标题保持一致。
@@ -61,6 +61,8 @@ const CLIENT_VERSION = "20261204-prewarm-1";
     // 兜底只对每个关键词生效一次：用户手动切过类型之后要尊重他的选择，
     // 不能再自动跳回「全部类型」，否则筛选按钮看起来像坏了。
     fallbackQuery: "",
+    // 「当前目录→全盘」自动兜底，同样每个关键词只跑一次，且独立于类型兜底。
+    scopeFallbackQuery: "",
   };
 
   const elements = {
@@ -1792,6 +1794,21 @@ function stripIndexNoise(value) {
       const source = state.scope === "current" ? currentRecords() : await loadLocalSearchRecords();
       if (generation !== searchGeneration) return;
       const filtered = foldersFirstRecords(filterRecords(source));
+      // 「当前目录」搜不到时自动切全盘重搜，避免用户以为"搜不到"。
+      // 每个关键词只兜底一次（scopeFallbackQuery）：手动切过范围后尊重其选择。
+      // 必须 sameGeneration=true：嵌套调用回来后外层 generation 才对得上。
+      // 切到 global 后不能还原——可见结果来自 state.searchResults，还原会把结果过滤空。
+      if (state.scope === "current" && filtered.length === 0 && state.scopeFallbackQuery !== state.query) {
+        state.scopeFallbackQuery = state.query;
+        state.scope = "global";
+        try {
+          await runSearch(page, false, true);
+        } catch (e) { /* runSearch 内部已兜住错误 */ }
+        if (generation !== searchGeneration) return;
+        syncFilterControls();
+        render();
+        return;
+      }
       const start = (page - 1) * PAGE_SIZE;
       const list = filtered.slice(start, start + PAGE_SIZE);
       state.searchResults = append ? (state.searchResults || []).concat(list) : list;
@@ -2026,8 +2043,14 @@ function stripIndexNoise(value) {
             <span class="pager-total">共 ${allRecords.length} 项 · 每页 ${DIRECTORY_PAGE_SIZE} 项</span>
           </div>
         </nav>` : "";
-    const fallbackBanner = state.searching && state.searchFallback
-      ? '<div class="search-fallback-hint">未找到名为“' + escapeHtml(state.query) + '”的文件夹，已为你搜索文件内容</div>'
+    const scopeFellBack = state.searching && state.scopeFallbackQuery === state.query && state.scope === "global";
+    const typeFellBack = state.searching && state.searchFallback;
+    const fallbackBanner = scopeFellBack || typeFellBack
+      ? '<div class="search-fallback-hint">'
+        + (scopeFellBack ? '当前目录未找到“' + escapeHtml(state.query) + '”，已为你全盘搜索' : '')
+        + (scopeFellBack && typeFellBack ? '；' : '')
+        + (typeFellBack ? '未找到同名文件夹，已为你搜索文件内容' : '')
+        + '</div>'
       : "";
     // 「仅文件夹」搜到一堆同名文件夹后，用户真正想要的往往是文件夹里的视频/文件。
     // 这里在列表底部给一个一键下钻的口子：同一关键词切到「仅文件」再搜一次，搜文件夹内的内容。
@@ -2048,9 +2071,9 @@ function stripIndexNoise(value) {
 
   function emptyStateText() {
     if (state.searching && state.type === "dir") {
-      return state.searchFallback
-        ? "没有找到“" + state.query + "”相关的文件夹或文件内容"
-        : "没有找到名为“" + state.query + "”的文件夹，可把类型切到“全部类型”来搜索文件内容";
+      if (state.searchFallback) return "没有找到“" + state.query + "”相关的文件夹或文件内容";
+      if (state.scopeFallbackQuery === state.query) return "全盘都没找到名为“" + state.query + "”的文件夹，可把类型切到“全部类型”来搜索文件内容";
+      return "没有找到名为“" + state.query + "”的文件夹，可把类型切到“全部类型”来搜索文件内容";
     }
     if (!state.searching) {
       if (currentFolder()) return "此文件夹为空（目录导出中没有文件）";
@@ -2095,6 +2118,7 @@ function stripIndexNoise(value) {
     state.searchFallback = false;
     // 新关键词重新获得一次自动兜底的机会
     state.fallbackQuery = "";
+    state.scopeFallbackQuery = "";
     state.searchMore = false;
     state.searchPage = 1;
     if (state.searching) {
@@ -2227,6 +2251,9 @@ function stripIndexNoise(value) {
     // 手动切筛选条件意味着一次全新的搜索，清掉上一次的兜底标记，
     // 否则加载中的那一瞬还会挂着上次的"已为你搜索文件内容"横幅。
     state.searchFallback = false;
+    // 用户主动切过搜索范围后尊重其选择：同一关键词不再自动从当前目录跳全盘。
+    // 标记为"已兜底"而不是清空——清空会让切回 current 的同一次搜索又触发兜底。
+    if (filter === "scope") state.scopeFallbackQuery = state.query;
     elements.filters
       .querySelectorAll(`[data-filter="${filter}"]`)
       .forEach((item) => item.classList.toggle("is-active", item === button));
