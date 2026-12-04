@@ -14,7 +14,7 @@ const inDir = path.join(root, 'data/fast-search');
 const outDir = path.join(root, 'data/fast-search.new');
 fs.mkdirSync(outDir, { recursive: true });
 
-const NEW_VERSION = '20261125-nosingle-1';
+const NEW_VERSION = '20261204-tutorial-inc-1';
 
 // ---- display-name substitutions (same as build-fast-search.js) ----
 const source = fs.readFileSync(path.join(root, 'script.js'), 'utf8');
@@ -103,12 +103,17 @@ const blocks = fs.readdirSync(inDir)
 
 // 已删除课程：cleanup-classin-one.mjs 当年只清了 posting / 目录位 / 浏览 entry，
 // r 行块为了 docId 对齐仍留着原行。全量重建若照常扫描会把这些行重新写回 posting，
-// 导致已删除课程「复活」。这里把删除语义固化，重建时按路径前缀跳过（只占 docId）。
-// 以后再用 cleanup 类脚本删课，务必同步在这里登记前缀。
+// 导致已删除课程「复活」。这里把删除语义固化：永久删除按路径前缀，
+// 删后同名重导按旧 docId 段，重建时跳过（只占 docId，不进 posting）。
+// 以后再用 cleanup 类脚本删课，务必同步在这里登记前缀或 docId 段。
 const DELETED_PATH_PREFIXES = [
   '/自用/其它/【ClassIn】27国省考导氮快申论全程班二期'
 ];
-function isDeletedRow(item, local) {
+// 20261204：爱问云/历史课堂_9226602 先删后用新树重导同名目录，不能按路径前缀排除
+// （会把新行一起干掉），改为按旧 docId 段排除；新行从 total 之后追加，不受影响。
+const DELETED_ROW_ID_RANGES = [[3234271, 3234533]];
+function isDeletedRow(item, local, docId) {
+  if (local && DELETED_ROW_ID_RANGES.some(([a, b]) => docId >= a && docId <= b)) return true;
   if (!local) return false;
   const p = String(item[6] || '');
   return DELETED_PATH_PREFIXES.some(prefix => p === prefix || p.startsWith(prefix + '/'));
@@ -116,11 +121,14 @@ function isDeletedRow(item, local) {
 
 let excluded = 0;
 for (const f of blocks) {
+  const blockNo = Number(f.slice(1, 6));
   const rows = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(inDir, f))).toString());
-  for (const item of rows) {
+  for (let rowNo = 0; rowNo < rows.length; rowNo++) {
+    const item = rows[rowNo];
+    const docId = blockNo * 1000 + rowNo;
     const remote = item[0] === 1;
     const local = item[5] === 'local-self-use';
-    if (isDeletedRow(item, local)) { total++; excluded++; continue; }
+    if (isDeletedRow(item, local, docId)) { total++; excluded++; continue; }
     const raw = remote ? (item[1] || '') : item[0];
     const base = local ? raw : String(raw).replace(pattern, 'kneeforyou');
     // 顺序很重要：必须先 stripExt 再 stripIndexNoise。
