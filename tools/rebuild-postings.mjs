@@ -14,7 +14,7 @@ const inDir = path.join(root, 'data/fast-search');
 const outDir = path.join(root, 'data/fast-search.new');
 fs.mkdirSync(outDir, { recursive: true });
 
-const NEW_VERSION = '20261208-cleanup-reimport-1';
+const NEW_VERSION = '20261208-remove-dup-canvas-1';
 
 // ---- display-name substitutions (same as build-fast-search.js) ----
 const source = fs.readFileSync(path.join(root, 'script.js'), 'utf8');
@@ -107,7 +107,11 @@ const blocks = fs.readdirSync(inDir)
 // 删后同名重导按旧 docId 段，重建时跳过（只占 docId，不进 posting）。
 // 以后再用 cleanup 类脚本删课，务必同步在这里登记前缀或 docId 段。
 const DELETED_PATH_PREFIXES = [
-  '/自用/其它/【ClassIn】27国省考导氮快申论全程班二期'
+  '/自用/其它/【ClassIn】27国省考导氮快申论全程班二期',
+  // 20261208：用户截图确认「自用/绘画」下这个带「可删-185已有」前缀的目录是重复副本，
+  // 已用 cleanup-dup-canvas.mjs 删除（不带前缀的同名目录保留）。docId 7647794 起，
+  // 大于 OLD_TOTAL_20261208，不受全删规则覆盖，必须按路径前缀固化删除语义。
+  '/自用/绘画/(可删-185已有)【小鹅】【组合课】透视与结构（总第23期）+素描与色彩（总第24期）'
 ];
 // 20261204：爱问云/历史课堂_9226602 先删后用新树重导同名目录，不能按路径前缀排除
 // （会把新行一起干掉），改为按旧 docId 段排除；新行从 total 之后追加，不受影响。
