@@ -1,1 +1,1 @@
-{"format":"bigram-postings-v1","version":"20261208-cleanup-reimport-1","total":7656957,"folders":226089,"files":7424561,"rowSize":1000,"rowChunks":7657,"shardCount":2048,"tokens":1044730}
+{"format":"bigram-postings-v1","version":"20261208-remove-dup-canvas-1","total":7656957,"folders":226089,"files":7424561,"rowSize":1000,"rowChunks":7657,"shardCount":2048,"tokens":1044730}
