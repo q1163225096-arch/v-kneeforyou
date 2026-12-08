@@ -14,7 +14,7 @@ const inDir = path.join(root, 'data/fast-search');
 const outDir = path.join(root, 'data/fast-search.new');
 fs.mkdirSync(outDir, { recursive: true });
 
-const NEW_VERSION = '20261204-tutorial-inc-1';
+const NEW_VERSION = '20261208-cleanup-reimport-1';
 
 // ---- display-name substitutions (same as build-fast-search.js) ----
 const source = fs.readFileSync(path.join(root, 'script.js'), 'utf8');
@@ -112,7 +112,15 @@ const DELETED_PATH_PREFIXES = [
 // 20261204：爱问云/历史课堂_9226602 先删后用新树重导同名目录，不能按路径前缀排除
 // （会把新行一起干掉），改为按旧 docId 段排除；新行从 total 之后追加，不受影响。
 const DELETED_ROW_ID_RANGES = [[3234271, 3234533]];
+// 20261208：用户要求清空「50」12 个子目录 + 清空全部 self-use。
+// r 行块留占位，重建时按 docId 段/分类排除；新导入的 self-use 行从 oldTotal 之后追加，不受影响。
+const OLD_TOTAL_20261208 = 6728796;
+const DEL_CATS_50 = new Set([11001, 10864, 10865, 10866, 10867, 10863, 10868, 10869, 10870, 10874, 10872, 10873]);
 function isDeletedRow(item, local, docId) {
+  // 20261208 全删 self-use：只删旧 total 以下的旧行，新重导的 self-use 行(docId>=oldTotal)保留
+  if (local && docId < OLD_TOTAL_20261208) return true;
+  // 20261208 删「50」的 12 个 category（保留 10871）
+  if (!local && DEL_CATS_50.has(item[4])) return true;
   if (local && DELETED_ROW_ID_RANGES.some(([a, b]) => docId >= a && docId <= b)) return true;
   if (!local) return false;
   const p = String(item[6] || '');

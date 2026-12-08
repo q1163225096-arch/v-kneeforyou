@@ -26,7 +26,7 @@ const APPLY = process.argv.includes('--apply');
 const treeFile = process.argv[2];
 if (!treeFile) { console.error('用法: node tools/merge-selfuse-incremental.js <tree.txt> [--apply]'); process.exit(1); }
 
-const NEW_VERSION = '20261204-tutorial-inc-1';
+const NEW_VERSION = '20261208-cleanup-reimport-1';
 
 // ============ 与 script.js / search-worker.js / rebuild-postings.mjs 同一套规则 ============
 const PLATFORM_TAGS = ['小鹅','目录','B站','CCtalk','学浪','小额','海豚','易知','人人讲','ClassIn','创客','荔枝','短书','海豚知道','伯索云','千聊','钉钉','问到','头条','易知课堂','优课','有赞'];
@@ -327,6 +327,24 @@ for (const { id, bucket } of newEntries) {
 siteData.generatedAt = new Date().toISOString();
 fs.writeFileSync(path.join(root, 'data/site-data.json'), JSON.stringify(siteData));
 console.log(`B. site-data.json: childFiles +${newEntries.length}`);
+
+// B2. 同步 bootstrap-data.js：生产前端 100% 读 window.YYDOCX_DATA，
+// 只改 site-data.json 时内联的 root/children（如 local-50:50）不会生效。
+// childFiles 保持空（前端从 child-index 动态加载），避免 bootstrap 膨胀到几十 MB。
+{
+  const bootPath = path.join(root, 'data/bootstrap-data.js');
+  const bootText = fs.readFileSync(bootPath, 'utf8');
+  const bm = bootText.match(/^(window\.YYDOCX_DATA = )(\{.*?\})(;?\s*)$/s);
+  if (!bm) throw new Error('bootstrap-data.js 格式不符合预期，无法同步');
+  const bootData = JSON.parse(bm[2]);
+  bootData.info = siteData.info;
+  bootData.root = siteData.root;
+  bootData.children = siteData.children;
+  bootData.generatedAt = siteData.generatedAt;
+  bootData.childFiles = {};
+  fs.writeFileSync(bootPath, bm[1] + JSON.stringify(bootData) + (bm[3] || ';\n'));
+  console.log('B2. bootstrap-data.js: root/children/info 已同步（childFiles 保持空）');
+}
 
 // C. child-index i*.json（键 -> 桶路径，与 site.childFiles 同值）
 const CHILD_INDEX_DIR = path.join(root, 'data/child-index');
