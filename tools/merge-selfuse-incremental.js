@@ -28,7 +28,7 @@ if (!treeFile) { console.error('用法: node tools/merge-selfuse-incremental.js 
 const baseArg = process.argv.find(a => a.startsWith('--base='));
 const BASE_PATH = baseArg ? baseArg.slice('--base='.length).replace(/\/+$/, '') : '/自用';
 
-const NEW_VERSION = '20261224-momududu-inc-1';
+const NEW_VERSION = '20261224-xiaoe-inc-1';
 
 // ============ 与 script.js / search-worker.js / rebuild-postings.mjs 同一套规则 ============
 const PLATFORM_TAGS = ['小鹅','目录','B站','CCtalk','学浪','小额','海豚','易知','人人讲','ClassIn','创客','荔枝','短书','海豚知道','伯索云','千聊','钉钉','问到','头条','易知课堂','优课','有赞'];
@@ -407,8 +407,10 @@ for (const [token, list] of postings) {
 }
 // 防护断言 2：token 应均匀散布在 2048 个分片里。hash 写错时（如 charCodeAt(0)），
 // 所有 token 按首字符挤进极少数分片（实测仅 2 个），此断言必须拦住。
-if (byShard.size < 500) {
-  throw new Error(`分片分布异常: ${postings.size} 个 token 只落在 ${byShard.size} 个分片（正常应接近 ${shardCount}），hash() 可能写错，已中止`);
+// 小批量（token 很少）时按 60% 比例判定，避免 205 个 token 落 200 片被误杀。
+const minShards = Math.min(500, Math.max(2, Math.floor(postings.size * 0.6)));
+if (byShard.size < minShards) {
+  throw new Error(`分片分布异常: ${postings.size} 个 token 只落在 ${byShard.size} 个分片（阈值 ${minShards}），hash() 可能写错，已中止`);
 }
 console.log(`分片分布自检通过: ${postings.size} 个 token 落在 ${byShard.size} 个分片`);
 let touchedShards = 0, newTokens = 0;
@@ -481,16 +483,16 @@ function bumpInFile(file, pairs) {
   fs.writeFileSync(file, s);
 }
 bumpInFile(path.join(root, 'script.js'), [
-  ['const CLIENT_VERSION = "20261222-move-roots-into-30-1";', `const CLIENT_VERSION = "${NEW_VERSION}";`],
-  ['const FAST_SEARCH_INDEX_VERSION = "20261216-yydocx-30-1";', `const FAST_SEARCH_INDEX_VERSION = "${NEW_VERSION}";`],
-  ['const CHILD_INDEX_VERSION = "20261216-yydocx-30-1";', `const CHILD_INDEX_VERSION = "${NEW_VERSION}";`],
+  ['const CLIENT_VERSION = "20261224-cctalk-inc-1";', `const CLIENT_VERSION = "${NEW_VERSION}";`],
+  ['const FAST_SEARCH_INDEX_VERSION = "20261224-cctalk-inc-1";', `const FAST_SEARCH_INDEX_VERSION = "${NEW_VERSION}";`],
+  ['const CHILD_INDEX_VERSION = "20261224-cctalk-inc-1";', `const CHILD_INDEX_VERSION = "${NEW_VERSION}";`],
 ]);
 bumpInFile(path.join(root, 'index.html'), [
-  ['./data/bootstrap-data.js?v=20261222-move-roots-into-30-1', `./data/bootstrap-data.js?v=${NEW_VERSION}`],
-  ['<script src="./script.js?v=20261222-move-roots-into-30-1"></script>', `<script src="./script.js?v=${NEW_VERSION}"></script>`],
+  ['./data/bootstrap-data.js?v=20261224-cctalk-inc-1', `./data/bootstrap-data.js?v=${NEW_VERSION}`],
+  ['<script src="./script.js?v=20261224-cctalk-inc-1"></script>', `<script src="./script.js?v=${NEW_VERSION}"></script>`],
 ]);
 bumpInFile(path.join(root, 'tools/rebuild-postings.mjs'), [
-  ["const NEW_VERSION = '20261216-yydocx-30-1';", `const NEW_VERSION = '${NEW_VERSION}';`],
+  ["const NEW_VERSION = '20261224-cctalk-inc-1';", `const NEW_VERSION = '${NEW_VERSION}';`],
 ]);
 console.log('H. 版本号: CLIENT_VERSION / FAST_SEARCH_INDEX_VERSION / CHILD_INDEX_VERSION / index.html?v= / rebuild NEW_VERSION 全部升到', NEW_VERSION);
 
