@@ -1,1 +1,1 @@
-{"format":"bigram-postings-v1","version":"20261224-xiaoe-inc-1","total":7859869,"folders":237135,"files":7615260,"rowSize":1000,"rowChunks":7860,"shardCount":2048,"tokens":1059650}
+{"format":"bigram-postings-v1","version":"20261224-xiaoe-dedup-1","total":7859869,"folders":236824,"files":7609649,"rowSize":1000,"rowChunks":7860,"shardCount":2048,"tokens":1059649}
