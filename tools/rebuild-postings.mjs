@@ -14,7 +14,7 @@ const inDir = path.join(root, 'data/fast-search');
 const outDir = path.join(root, 'data/fast-search.new');
 fs.mkdirSync(outDir, { recursive: true });
 
-const NEW_VERSION = '20261224-xiaoe-inc-1';
+const NEW_VERSION = '20261224-xiaoe-dedup-1';
 
 // ---- display-name substitutions (same as build-fast-search.js) ----
 const source = fs.readFileSync(path.join(root, 'script.js'), 'utf8');
@@ -119,6 +119,50 @@ const DELETED_ROW_ID_RANGES = [[3234271, 3234533]];
 // 20261208：用户要求清空「50」12 个子目录 + 清空全部 self-use。
 // r 行块留占位，重建时按 docId 段/分类排除；新导入的 self-use 行从 oldTotal 之后追加，不受影响。
 const OLD_TOTAL_20261208 = 6728796;
+const XIAOE_DEDUP_PREFIXES = [
+  "/自用/其它/中医的价值观与方法论",
+  "/自用/其它/智慧生活，当归健康（第一季）--饮食生活起居（网络班）",
+  "/自用/其它/有声书 《精神健康讲记》",
+  "/自用/其它/应季顺养之春季篇",
+  "/自用/其它/王超丨智慧生活，当归健康",
+  "/自用/其它/孙鹏飞丨解密圆运动（赠送补遗课程）",
+  "/自用/其它/尚旭丨解密中医源代码",
+  "/自用/其它/上平素描基础系统班",
+  "/自用/其它/潘毅 周易与中医",
+  "/自用/其它/萌系少女插画入门基础课（黑猫拿拿）",
+  "/自用/其它/六科联报特惠（中综强化飞跃系列课）",
+  "/自用/其它/六科联报特惠（中综基础精讲系列课程）",
+  "/自用/其它/零起点学中医 三期",
+  "/自用/其它/李中正丨走进《黄帝内经》•灵枢篇",
+  "/自用/其它/李杭洲、夏洁楠丨零起点学中医育儿",
+  "/自用/其它/古代中医基础入门先导课",
+  "/自用/其它/愤怒的调音师 音响中级课程",
+  "/自用/其它/电工视频课程",
+  "/自用/其它/车尔尼练习曲849",
+  "/自用/其它/sps在脊柱侧弯中的运用",
+  "/自用/其它/PLC变频器通讯视频课程",
+  "/自用/其它/IPAD插画-10期作业课",
+  "/自用/其它/2026年中西医医师资格【高端取证班】",
+  "/自用/其它/0714期正式课2025",
+  "/自用/其它/30天【男颜之瘾】男头团练课-塔集社",
+  "/自用/其它/54期 3D游戏建模次世代基础班",
+  "/自用/其它/26年中西医【考点精讲班Ⅰ】中医基础",
+  "/自用/其它/26年中西医【考点精讲班Ⅱ】中西医临床",
+  "/自用/其它/26年中西医【技能特训营Ⅱ】第二站中医操作",
+  "/自用/其它/26年中西医【技能专项直播】",
+  "/自用/其它/26年中西医【技能特训营Ⅲ】第三站西医操作",
+  "/自用/其它/26年中西医【技能特训营Ⅰ】第一站病例分析",
+  "/自用/其它/20期 3D游戏建模次世代角色班",
+  "/自用/其它/19期 3D游戏建模次世代角色班",
+  "/自用/其它/【真题串讲】近13年中综真题讲解（2010-2022）",
+  "/自用/其它/【月卡】健衡康复圈月度会员2.0",
+  "/自用/其它/【塔集社】茶话会",
+  "/自用/其它/【合辑】中医考研学霸上岸经验分享（80多位学长学姐语音分享）",
+  "/自用/其它/《零起点学中医》三期大专栏",
+  "/自用/其它/《楚颂》三导师大曲特训营",
+  "/自用/其它/高尔机学院Solidworks实战教学（第八期）",
+  "/自用/其它/Materials Studio专题培训：锂电池液态_固态电解质计算"
+];
 const DEL_CATS_50 = new Set([11001, 10864, 10865, 10866, 10867, 10863, 10868, 10869, 10870, 10874, 10872, 10873]);
 function isDeletedRow(item, local, docId) {
   // 20261208 全删 self-use：只删旧 total 以下的旧行，新重导的 self-use 行(docId>=oldTotal)保留
@@ -128,7 +172,7 @@ function isDeletedRow(item, local, docId) {
   if (local && DELETED_ROW_ID_RANGES.some(([a, b]) => docId >= a && docId <= b)) return true;
   if (!local) return false;
   const p = String(item[6] || '');
-  return DELETED_PATH_PREFIXES.some(prefix => p === prefix || p.startsWith(prefix + '/'));
+  return [...DELETED_PATH_PREFIXES, ...XIAOE_DEDUP_PREFIXES].some(prefix => p === prefix || p.startsWith(prefix + '/'));
 }
 
 let excluded = 0;
