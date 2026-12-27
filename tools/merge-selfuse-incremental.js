@@ -28,7 +28,7 @@ if (!treeFile) { console.error('用法: node tools/merge-selfuse-incremental.js 
 const baseArg = process.argv.find(a => a.startsWith('--base='));
 const BASE_PATH = baseArg ? baseArg.slice('--base='.length).replace(/\/+$/, '') : '/自用';
 
-const NEW_VERSION = '20261224-xiaoe-dedup-1';
+const NEW_VERSION = '20261227-xiaoe-buqi-1';
 
 // ============ 与 script.js / search-worker.js / rebuild-postings.mjs 同一套规则 ============
 const PLATFORM_TAGS = ['小鹅','目录','B站','CCtalk','学浪','小额','海豚','易知','人人讲','ClassIn','创客','荔枝','短书','海豚知道','伯索云','千聊','钉钉','问到','头条','易知课堂','优课','有赞'];
